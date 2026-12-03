@@ -3,3 +3,6 @@ IDEAS.md
 
 # Python bytecode from serve.py
 __pycache__/
+
+# Local copies of language models (large; see README)
+models/

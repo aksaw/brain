@@ -41,8 +41,13 @@ export function fft(re, im) {
 }
 
 // Power in each of BANDS, in µV², for `samples` (oldest first) taken at `rate` Hz.
-// Uses a Hann-windowed periodogram, so a sine of amplitude A reads as A²/2.
 export function bandPowers(samples, rate) {
+  return rangePowers(samples, rate, BANDS.map(({ lo, hi }) => [lo, hi]));
+}
+
+// Power in each [lo, hi) Hz range, in µV², for `samples` (oldest first) taken at `rate` Hz.
+// Uses a Hann-windowed periodogram, so a sine of amplitude A reads as A²/2.
+export function rangePowers(samples, rate, ranges) {
   const n = samples.length;
   let mean = 0;
   for (let i = 0; i < n; i++) mean += samples[i];
@@ -60,7 +65,7 @@ export function bandPowers(samples, rate) {
 
   // One-sided PSD (µV²/Hz) summed over each band's bins, times the bin width.
   const df = rate / n;
-  return BANDS.map(({ lo, hi }) => {
+  return ranges.map(([lo, hi]) => {
     let sum = 0;
     for (let k = Math.ceil(lo / df); k < hi / df; k++) sum += re[k] ** 2 + im[k] ** 2;
     return ((2 * sum) / (rate * windowEnergy)) * df;

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Surprise</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* A design prototype: controls in the usual right-hand panel; the reading fills the rest. */
+    body { background: #000; display: flex; height: 100vh; margin: 0; padding: 0; overflow: hidden; }
+
+    #panel {
+      flex: none; width: 264px; box-sizing: border-box; padding: 16px; overflow-y: auto; order: 2;
+      background: #0b0b0b; border-left: 1px solid #1e1e1e; display: flex; flex-direction: column; gap: 10px;
+      transition: width 180ms ease, padding 180ms ease;
+    }
+    body.collapsed #panel { width: 0; padding-left: 0; padding-right: 0; border-left: none; }
+    #panel-toggle { position: fixed; top: 16px; right: 16px; z-index: 2; width: 34px; height: 34px; padding: 0; font-size: 16px; }
+    #panel .top { display: flex; gap: 8px; margin-right: 42px; }
+    #panel .top button, #panel .buttons button { flex: 1; }
+    #panel .buttons { display: flex; gap: 8px; }
+    #panel h2 { margin: 10px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    #panel label { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
+    #panel select { width: 100%; }
+    #panel textarea {
+      width: 100%; box-sizing: border-box; min-height: 160px; resize: vertical; background: #000; color: var(--fg);
+      border: 1px solid #2a2a2a; border-radius: 4px; padding: 6px 8px; font: inherit; font-size: 13px;
+    }
+    #panel p { margin: 0; color: var(--muted); white-space: normal; font-size: 12px; }
+    #panel a { color: var(--muted); margin-top: auto; padding-top: 12px; }
+
+    #stage { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 24px 32px; box-sizing: border-box; gap: 18px; }
+
+    /* One word at a time, at a fixed point, so the eyes stay still. */
+    #rsvp {
+      flex: none; height: 26vh; display: flex; align-items: center; justify-content: center;
+      font: 44px/1 Georgia, 'Times New Roman', serif; color: #fff;
+    }
+    #rsvp.fixation { color: #444; }
+
+    /* The passage so far: each word with two marks beneath, the model's surprise above the
+       brain's. */
+    #passage { flex: 1; overflow-y: auto; font: 18px/2.2 Georgia, serif; color: #bbb; align-content: start; }
+    #passage .w { display: inline-block; margin: 0 4px 6px 0; vertical-align: top; text-align: center; }
+    #passage .w i { display: block; height: 3px; margin-top: 2px; border-radius: 1px; }
+    #passage .w .model { background: #7fc8ff; }
+    #passage .w .brain { background: #ffb36b; }
+    #passage .w.now { color: #fff; }
+
+    #legend { color: var(--muted); font-size: 12px; }
+    #legend b { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 6px 0 14px; }
+
+    #plots { flex: none; height: 210px; display: grid; grid-template-columns: 3fr 2fr; gap: 18px; }
+    #plots figure { margin: 0; display: flex; flex-direction: column; min-width: 0; }
+    #plots figcaption { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+    #plots canvas { flex: 1; width: 100%; min-height: 0; }
+
+    @media (max-width: 720px) { #panel { position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; } }
+  </style>
+</head>
+<body>
+  <button id="panel-toggle" aria-controls="panel" title="Hide settings" aria-label="Hide settings">›</button>
+
+  <aside id="panel" aria-label="Settings">
+    <div class="top"><button id="connect">Connect</button></div>
+
+    <h2>Brain</h2>
+    <label>
+      Source
+      <select id="source">
+        <option value="simulated">Simulated</option>
+        <option value="headband">Headband</option>
+      </select>
+    </label>
+    <p>Simulated makes up an N400-like response to each word, scaled by the model's surprise plus noise, to preview the page without the headband.</p>
+
+    <h2>Reading</h2>
+    <label>
+      Pace
+      <select id="pace">
+        <option value="500">0.5 s per word</option>
+        <option value="700" selected>0.7 s per word</option>
+        <option value="1000">1 s per word</option>
+      </select>
+    </label>
+    <textarea id="text" aria-label="Passage">She opened the door and sat down at the old wooden table. The kitchen smelled of fresh bread and coffee. She poured herself a cup and added milk and a spoonful of gravel. Outside, the rain fell softly on the roof. A cat jumped onto the windowsill and began to sing. She smiled, finished her breakfast and went upstairs to find her umbrella. The street was quiet and empty, except for a giraffe waiting at the bus stop.</textarea>
+    <div class="buttons">
+      <button id="load">Load model</button>
+      <button id="read" disabled>Read</button>
+    </div>
+    <p id="status">Load the model (it scores the passage), then Read. Keep your eyes on the word.</p>
+
+    <a href="index.html">All pages</a>
+  </aside>
+
+  <main id="stage">
+    <div id="rsvp" class="fixation">+</div>
+    <div id="legend"><b style="background:#7fc8ff"></b>the model's surprise<b style="background:#ffb36b"></b>the brain's (N400: 0.3–0.5 s after the word)</div>
+    <div id="passage"></div>
+    <div id="plots">
+      <figure>
+        <figcaption>Brain response to the model's least and most surprising words (average)</figcaption>
+        <canvas id="erp"></canvas>
+      </figure>
+      <figure>
+        <figcaption>Each word: the model's surprise against the brain's</figcaption>
+        <canvas id="scatter"></canvas>
+      </figure>
+    </div>
+  </main>
+
+  <script type="module" src="surprise.js"></script>
+</body>
+</html>

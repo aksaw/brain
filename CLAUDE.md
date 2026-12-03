@@ -12,13 +12,13 @@ Browser pages that read a Muse 2 EEG headband over Web Bluetooth and turn the si
 python serve.py        # optional port argument; serves this folder on http://localhost:8000
 ```
 
-(The README and serve.py docstring say `python web/serve.py` — a leftover from an older layout; the script is at the repo root.) `serve.py` sends `Cache-Control: no-store` so edited modules, especially the audio worklet, are reloaded; don't swap it for a plain static server.
+(The README and serve.py docstring say `python web/serve.py` — a leftover from an older layout; the script is at the repo root.) `serve.py` sends `Cache-Control: no-store` so edited modules, especially the audio worklet, are reloaded, and cross-origin-isolation headers (COOP same-origin, COEP credentialless) for paths starting `/temperature`, so that page can share a `SharedArrayBuffer` with its worker; don't swap it for a plain static server. Isolation makes ONNX Runtime try multithreading from the CDN, which fails, hence `numThreads = 1` in the worker.
 
 Requirements: Chrome or Edge (Web Bluetooth, and WebGPU for fast depth on Portrait), a secure context (`localhost`), internet access for CDN dependencies. The headband allows one connection at a time, so only one page can be connected. Verifying changes generally means loading the page in the browser; without a headband, only loading/UI/console errors can be checked.
 
 ## Architecture
 
-Four pages, each an HTML file plus one entry module: `dashboard.html`→`app.js`, `bineural.html`→`bineural.js`, `sculpture.html`→`sculpture.js`, `portrait.html`→`portrait.js`. `index.html` just links them. `style.css` is shared.
+Seven pages, each an HTML file plus one entry module: `dashboard.html`→`app.js`, `bineural.html`→`bineural.js`, `sculpture.html`→`sculpture.js`, `portrait.html`→`portrait.js`, `predict.html`→`predict.js`, `temperature.html`→`temperature.js` (its language model runs in `temperature-worker.js`, its Kokoro voice in `temperature-speech-worker.js`), `surprise.html`→`surprise.js` (model in `surprise-worker.js`; a design prototype). `index.html` just links them. `style.css` is shared.
 
 Shared module layers (imported by relative path):
 
@@ -32,8 +32,10 @@ Note `app.js` and `bineural.js` predate `eeg-stream.js` and do their own filteri
 External dependencies come only from jsDelivr, pinned by version:
 - Three.js 0.169.0 via an `importmap` in `sculpture.html` and `portrait.html` (`three`, `three/addons/`).
 - MediaPipe tasks-vision and Transformers.js (Depth Anything V2) imported by full URL in `portrait.js`. Everything runs in the browser; no video leaves the machine.
+- Transformers.js 3.0.2 (Qwen2.5 0.5B, 8-bit, CPU) in `temperature-worker.js`, read from `models/` if present (gitignored; README has the download commands), else from Hugging Face. In 3.0.2 the sampler ignores the `temperature` generation option and the logits-processor classes aren't exported; a plain function passed in `logits_processor` works. The q4f16 WebGPU build produced garbage in testing.
+- kokoro-js 1.2.1 (`dist/kokoro.web.js`, a self-contained bundle with its own Transformers.js and phonemizer) in `temperature-speech-worker.js`; its env exposes only `wasmPaths`, so the worker shadows `self.crossOriginIsolated` to keep ONNX Runtime single-threaded. WebGPU fp32, else wasm q8.
 
-Sculpture and Portrait use a collapsible right-hand settings panel whose state is persisted in `localStorage`.
+Every page except Dashboard uses a collapsible right-hand settings panel (same CSS, copied per page) whose state is persisted in `localStorage`.
 
 ## Repo conventions
 

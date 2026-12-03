@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Temperature</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* Controls in a collapsible panel on the right, as on the other pages; the text fills
+       the rest. */
+    body {
+      background: #000;
+      display: flex;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    #panel {
+      flex: none;
+      width: 264px;
+      box-sizing: border-box;
+      padding: 16px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      order: 2;
+      background: #0b0b0b;
+      border-left: 1px solid #1e1e1e;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: width 180ms ease, padding 180ms ease;
+    }
+
+    body.collapsed #panel { width: 0; padding-left: 0; padding-right: 0; border-left: none; }
+
+    #panel-toggle {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 2;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      line-height: 1;
+      font-size: 16px;
+    }
+
+    #panel .top { display: flex; gap: 8px; margin-right: 42px; }
+    #panel .top button { flex: 1; }
+    #panel .buttons { display: flex; gap: 8px; }
+    #panel .buttons button { flex: 1; }
+
+    #panel h2 {
+      margin: 10px 0 0;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    #panel label {
+      display: grid;
+      grid-template-columns: 76px minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    #panel label[hidden], #panel .meter[hidden] { display: none; }
+    #panel select, #panel input[type='range'] { width: 100%; min-width: 0; box-sizing: border-box; }
+    #panel input { accent-color: var(--accent); }
+    #panel textarea {
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 72px;
+      resize: vertical;
+      background: #000;
+      color: var(--fg);
+      border: 1px solid #2a2a2a;
+      border-radius: 4px;
+      padding: 6px 8px;
+      font: inherit;
+    }
+    #panel a { color: var(--muted); margin-top: auto; padding-top: 12px; }
+    #panel p { margin: 0; white-space: normal; color: var(--muted); }
+    #unsupported { margin: 0; white-space: normal; }
+
+    #traces { width: 100%; height: 104px; display: block; }
+    .meter { display: grid; grid-template-columns: 76px 1fr 40px; align-items: center; gap: 8px; }
+    .meter .bar { height: 6px; background: #1e1e1e; border-radius: 3px; overflow: hidden; }
+    .meter .fill { height: 100%; width: 0; background: var(--fg); transition: width 200ms linear; }
+    .meter output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+    /* The text: a column of writing, newest at the bottom, each stretch tinted by the
+       temperature it was written at (cool white to warm amber). */
+    #stage {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 56px 32px 24px;
+      box-sizing: border-box;
+    }
+
+    #thermometer {
+      width: min(680px, 100%);
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 16px;
+      align-items: start;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 36px;
+    }
+
+    /* The ends: a name to drag, its value beneath. */
+    #thermometer .end {
+      text-align: center;
+      cursor: ew-resize;
+      user-select: none;
+      touch-action: none;
+      outline: none;
+      line-height: 1.4;
+    }
+    #thermometer .end .name { border-bottom: 1px dotted #555; }
+    #thermometer .end:hover .name, #thermometer .end:focus-visible .name { color: var(--fg); border-bottom-color: var(--fg); }
+    #thermometer output { display: block; font-variant-numeric: tabular-nums; font-size: 11px; }
+
+    #thermometer .scale {
+      position: relative;
+      margin-top: 6px;
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(to right, #dfe9ff, #ffb36b, #ff6b4a);
+    }
+
+    #needle {
+      position: absolute;
+      top: -6px;
+      width: 2px;
+      height: 16px;
+      background: #fff;
+      left: 0;
+      transition: left 300ms ease;
+    }
+
+    /* With a voice on: the temperature the words being spoken were written at, trailing the
+       needle by however far the speech lags. */
+    #spoken-needle {
+      position: absolute;
+      top: -4px;
+      width: 2px;
+      height: 12px;
+      background: #fff;
+      opacity: 0.35;
+      left: 0;
+      transition: left 300ms ease;
+    }
+    #spoken-needle[hidden] { display: none; }
+
+    /* The current temperature, centred beneath the needle. */
+    #needle output {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: var(--fg);
+    }
+
+    #text {
+      width: min(680px, 100%);
+      flex: 1;
+      overflow-y: auto;
+      font: 20px/1.6 Georgia, 'Times New Roman', serif;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      scrollbar-width: none;
+    }
+
+    #text .seed { color: #666; }
+    #status { color: var(--muted); font-size: 13px; margin-top: 12px; width: min(680px, 100%); }
+
+    @media (max-width: 720px) {
+      #panel { position: absolute; z-index: 1; top: 0; bottom: 0; right: 0; }
+    }
+  </style>
+</head>
+<body>
+  <button id="panel-toggle" aria-controls="panel" aria-expanded="true" title="Hide settings" aria-label="Hide settings">›</button>
+
+  <aside id="panel" aria-label="Settings">
+    <div class="top"><button id="connect">Connect</button></div>
+    <p id="unsupported" hidden>
+      Web Bluetooth isn't available here. Use Chrome or Edge, and serve this page from
+      <code>localhost</code> or HTTPS.
+    </p>
+
+    <h2>State</h2>
+    <label>
+      Source
+      <select id="source">
+        <option value="headband">Headband</option>
+        <option value="manual">Manual</option>
+      </select>
+    </label>
+    <!-- For trying it without the headband: each measure against its usual level (middle). -->
+    <label class="manual-control" hidden title="Alpha against its usual level (middle)">
+      Alpha
+      <input type="range" id="manual-alpha" min="0" max="1" step="0.01" value="0.5">
+    </label>
+    <label class="manual-control" hidden title="Beta against its usual level (middle)">
+      Beta
+      <input type="range" id="manual-beta" min="0" max="1" step="0.01" value="0.5">
+    </label>
+    <label class="manual-control" hidden title="Muscle against its usual level (middle); in Two axes, pushing it high is a jolt">
+      Muscle
+      <input type="range" id="manual-muscle" min="0" max="1" step="0.01" value="0.5">
+    </label>
+    <!-- The four electrodes, as on a clinical EEG: last 4 s, one short strip each. -->
+    <canvas id="traces" aria-label="The four EEG channels over the last 4 seconds"></canvas>
+    <!-- The three measures, each against your own last minute: 50% is your usual. -->
+    <div class="meter" title="Alpha (8–13 Hz, as a share of 4–30 Hz power) against your own last minute; 50% is usual. Rises when attention turns inward: eyes closed, relaxing, mind-wandering">
+      Alpha <div class="bar"><div class="fill" id="alpha-bar"></div></div><output id="alpha">–</output>
+    </div>
+    <div class="meter" title="Beta (13–30 Hz, as a share of 4–30 Hz power) against your own last minute; 50% is usual. Rises with engaged, effortful attention, and with tension">
+      Beta <div class="bar"><div class="fill" id="beta-bar"></div></div><output id="beta">–</output>
+    </div>
+    <div class="meter" title="Muscle activity (70–110 Hz, above nearly all brain activity) against your own last minute; 50% is usual. Rises with clenching, frowning, talking and movement">
+      Muscle <div class="bar"><div class="fill" id="muscle-bar"></div></div><output id="muscle">–</output>
+    </div>
+    <!-- How quickly the measures, and so the temperature, follow the signal. -->
+    <label>
+      Follow
+      <select id="follow">
+        <option value="1">1 s</option>
+        <option value="3" selected>3 s</option>
+        <option value="10">10 s</option>
+      </select>
+    </label>
+
+    <h2>Coupling</h2>
+    <!-- How the measures drive the model; each mode is a different claim about minds. -->
+    <label>
+      Mode
+      <select id="mode">
+        <option value="calm">Calmness</option>
+        <option value="arousal">Arousal</option>
+        <option value="axes">Two axes</option>
+      </select>
+    </label>
+    <p id="mode-note"></p>
+    <div class="meter" id="derived-a-row">
+      <span id="derived-a-label">Calm</span> <div class="bar"><div class="fill" id="derived-a-bar"></div></div><output id="derived-a">–</output>
+    </div>
+    <div class="meter" id="derived-b-row" hidden>
+      <span id="derived-b-label"></span> <div class="bar"><div class="fill" id="derived-b-bar"></div></div><output id="derived-b">–</output>
+    </div>
+
+    <h2>Text</h2>
+    <!-- The model knows many languages and, once one slips in, keeps to it. -->
+    <label title="Latin only rules out other scripts (Chinese especially), which otherwise creep in at higher temperatures and take over">
+      Script
+      <select id="script">
+        <option value="latin" selected>Latin only</option>
+        <option value="any">Any</option>
+      </select>
+    </label>
+    <textarea id="seed" aria-label="Opening words">The room was quiet, and I</textarea>
+    <div class="buttons">
+      <button id="start" disabled>Write</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div class="buttons">
+      <button id="load" title="From the project's models/ folder, or downloaded once and cached">Load model</button>
+    </div>
+    <p id="model-note">Qwen2.5 0.5B, running on this computer: from the project's models/ folder if it's there, otherwise downloaded once (about 500 MB) and cached by the browser.</p>
+
+    <h2>Speech</h2>
+    <label>
+      Voice
+      <select id="voice">
+        <option value="" selected>Off</option>
+        <option value="af_heart">Heart (US)</option>
+        <option value="af_bella">Bella (US)</option>
+        <option value="am_michael">Michael (US)</option>
+        <option value="bf_emma">Emma (UK)</option>
+        <option value="bm_george">George (UK)</option>
+      </select>
+    </label>
+    <p id="speech-note">Reads the text aloud as it's written, with Kokoro (82M), on this computer: downloaded once (about 90–330 MB) and cached. The text then appears as it's spoken, and the writing waits for the voice.</p>
+
+    <a href="index.html">All pages</a>
+  </aside>
+
+  <main id="stage">
+    <!-- The temperature scale. Its ends set the range: drag "cool" or "hot" sideways (or
+         focus one and use the arrow keys); each end's value is shown beneath it, and the
+         current temperature beneath the needle. -->
+    <div id="thermometer">
+      <div class="end" id="cool-end" role="slider" tabindex="0" aria-label="Temperature at the cool end"
+           title="Drag sideways to change">
+        <span class="name">cool</span><output id="cool-value">–</output>
+      </div>
+      <div class="scale"><div id="spoken-needle" title="Temperature of the words being spoken" hidden></div><div id="needle"><output id="temperature">–</output></div></div>
+      <div class="end" id="hot-end" role="slider" tabindex="0" aria-label="Temperature at the hot end"
+           title="Drag sideways to change">
+        <span class="name">hot</span><output id="hot-value">–</output>
+      </div>
+    </div>
+    <div id="text" aria-live="off"></div>
+    <div id="status"></div>
+  </main>
+
+  <script type="module" src="temperature.js"></script>
+</body>
+</html>

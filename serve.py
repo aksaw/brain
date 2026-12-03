@@ -12,9 +12,18 @@ import pathlib
 import sys
 
 
+# Pages that need memory shared live with a worker (SharedArrayBuffer), which browsers
+# allow only on cross-origin-isolated pages. "credentialless" still lets them load the
+# libraries and models they fetch from other sites. Other pages are left as they were.
+ISOLATED = ("/temperature",)
+
+
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
+        if self.path.startswith(ISOLATED):
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+            self.send_header("Cross-Origin-Embedder-Policy", "credentialless")
         super().end_headers()
 
 
